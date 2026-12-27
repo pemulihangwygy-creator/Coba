@@ -2,6 +2,11 @@ name: render-short
 
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/18ec8638-coba]
+    paths:
+      - 'video/**'
+      - '.github/workflows/render-short.yml'
 
 permissions:
   contents: write
