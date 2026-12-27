@@ -83,6 +83,15 @@ jobs:
             -filter_complex "[0:v]scale=1080:1920:flags=lanczos,unsharp=5:5:0.55:5:5:0.0,format=yuv420p[v];[1:a]apad,loudnorm=I=-15:TP=-2:LRA=11[a]" \
             -map "[v]" -map "[a]" -c:v libx264 -preset medium -crf 17 -c:a aac -b:a 160k \
             -t 38.56 -movflags +faststart video/out/short-juice-jacking.mp4
+      - name: Commit MP4 to branch (dist/)
+        run: |
+          mkdir -p dist
+          cp video/out/short-juice-jacking.mp4 dist/short-juice-jacking.mp4
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f dist/short-juice-jacking.mp4
+          git commit -m "rendered short juice-jacking (run ${{ github.run_id }})"
+          git push origin "HEAD:${{ github.ref_name }}"
       - name: Publish release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
