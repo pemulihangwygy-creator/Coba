@@ -1,0 +1,11 @@
+.venv/
+node_modules/
+video/node_modules/
+video/out/
+google_drive/
+skill/
+__pycache__/
+*.mp4
+ref-*.png
+video/bench*
+video/harness/fonts/

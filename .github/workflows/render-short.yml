@@ -1,0 +1,82 @@
+name: render-short
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install puppeteer-core
+        working-directory: video
+        run: npm install --no-save --ignore-scripts puppeteer-core@23
+      - name: Caption font (Poppins SemiBold)
+        run: |
+          mkdir -p video/harness/fonts
+          curl -fsSL -o video/harness/fonts/Poppins-SemiBold.ttf \
+            https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-SemiBold.ttf
+      - name: Install Chrome
+        run: |
+          npx -y @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/chrome"
+          CHROME_BIN=$(find "$RUNNER_TEMP/chrome" -name chrome -type f | head -1)
+          echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"
+          "$CHROME_BIN" --version
+      - name: Render shot ${{ matrix.shot }}
+        working-directory: video
+        run: CHROME_PATH="$CHROME_BIN" node harness/render.cjs --post=full0 --width=720 --shots=${{ matrix.shot }} --out=out/final720
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-shot-${{ matrix.shot }}
+          path: video/out/final720/s${{ matrix.shot }}-*.png
+          retention-days: 1
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-shot-*
+          merge-multiple: true
+          path: video/out/final720
+      - name: Build frame sequence
+        run: |
+          python3 - <<'PY'
+          import os
+          shots = {1: 277, 2: 326, 3: 361}
+          os.makedirs("video/out/seq", exist_ok=True)
+          idx = 0
+          for s, nf in shots.items():
+              for f in range(nf):
+                  src = os.path.abspath(f"video/out/final720/s{s}-f{f:04d}.png")
+                  dst = f"video/out/seq/{idx:04d}.png"
+                  if os.path.lexists(dst):
+                      os.remove(dst)
+                  os.symlink(src, dst)
+                  idx += 1
+          print("linked", idx)
+          PY
+      - name: Assemble MP4 (1080x1920, loudnorm -15 LUFS)
+        run: |
+          ffmpeg -y -framerate 25 -i video/out/seq/%04d.png -i video/public/voice/voice-trim.wav \
+            -filter_complex "[0:v]scale=1080:1920:flags=lanczos,unsharp=5:5:0.55:5:5:0.0,format=yuv420p[v];[1:a]apad,loudnorm=I=-15:TP=-2:LRA=11[a]" \
+            -map "[v]" -map "[a]" -c:v libx264 -preset medium -crf 17 -c:a aac -b:a 160k \
+            -t 38.56 -movflags +faststart video/out/short-juice-jacking.mp4
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "short-juice-jacking-${{ github.run_id }}" --target "${{ github.sha }}" --title "short-juice-jacking" video/out/short-juice-jacking.mp4
