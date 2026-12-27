@@ -75,6 +75,8 @@ jobs:
                   idx += 1
           print("linked", idx)
           PY
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Assemble MP4 (1080x1920, loudnorm -15 LUFS)
         run: |
           ffmpeg -y -framerate 25 -i video/out/seq/%04d.png -i video/public/voice/voice-trim.wav \
